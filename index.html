@@ -36,16 +36,17 @@
   /* ---------- HUD ---------- */
   .hud{position:absolute;inset:0;pointer-events:none;display:none}
   .hud.on{display:block}
-  .hud-top{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:12px 14px}
+  .hud-top{position:absolute;top:0;left:0;right:0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px;padding:12px 14px}
   .hud-card{background:rgba(16,13,32,.55);backdrop-filter:blur(6px);border:1px solid rgba(255,235,200,.18);border-radius:12px;padding:7px 12px}
   .hud-chapter{font-family:"Cormorant Garamond",serif;font-size:clamp(15px,2.4vw,21px);font-weight:700;letter-spacing:.02em;line-height:1.05}
   .hud-obj{font-size:clamp(11px,1.7vw,13px);color:#ffe3b3;font-weight:700;margin-top:2px}
-  .hud-right{display:flex;gap:8px;align-items:center;pointer-events:auto}
+  .hud-right{display:flex;gap:8px;align-items:center;pointer-events:auto;margin-left:auto}
   .hearts{font-size:clamp(14px,2.4vw,19px);letter-spacing:2px;line-height:1}
   .hearts .off{opacity:.25;filter:grayscale(1)}
   .mem-count{font-weight:900;font-size:clamp(13px,2.2vw,16px);color:#ffd9e8;white-space:nowrap}
-  .icon-btn{width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,235,200,.22);background:rgba(16,13,32,.6);color:#f5eedd;font-size:17px;display:grid;place-items:center;padding:0}
+  .icon-btn{width:40px;height:40px;flex:none;border-radius:12px;border:1px solid rgba(255,235,200,.22);background:rgba(16,13,32,.6);color:#f5eedd;font-size:17px;display:grid;place-items:center;padding:0}
   .icon-btn:hover{background:rgba(50,42,90,.75)}
+  .icon-btn svg{width:18px;height:18px;display:block}
   .progress-dots{position:absolute;top:12px;left:50%;transform:translateX(-50%);display:flex;gap:7px}
   .progress-dots i{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.22);border:1px solid rgba(255,235,200,.35)}
   .progress-dots i.done{background:#ffb7c5}
@@ -177,14 +178,14 @@
     .ending-stats{margin:8px 0 2px;gap:7px}
     .stat{padding:6px 13px}
     .stat b{font-size:17px}
-    .hud-top{padding:8px}
-    .hud-card{padding:5px 8px;border-radius:10px}
-    .hud-chapter{font-size:16px;white-space:nowrap}
+    .hud-top{padding:8px;gap:8px}
+    .hud-card{padding:5px 7px;border-radius:10px}
+    .hud-chapter{font-size:15px;white-space:nowrap}
     .hud-obj{display:none}
-    .hearts{font-size:16px;letter-spacing:2px}
-    .mem-count{font-size:14px}
-    .hud-right{gap:6px}
-    .icon-btn{width:42px;height:42px;font-size:16px;border-radius:12px}
+    .hearts{font-size:14px;letter-spacing:1px}
+    .mem-count{font-size:13px}
+    .hud-right{gap:5px}
+    .icon-btn{width:38px;height:38px;min-height:38px;font-size:16px;border-radius:12px}
     .dialogue{bottom:14px;padding:14px 18px 12px}
     .dlg-face{width:34px;height:34px;font-size:17px}
     .dlg-name{font-size:19px}
@@ -236,6 +237,7 @@
           <div class="hud-card mem-count" id="hudMem">✿ 0/3</div>
           <button class="icon-btn" id="btnSound" aria-label="Som ligado ou desligado" title="Som">♪</button>
           <button class="icon-btn" id="btnPause" aria-label="Pausar" title="Pausar (Esc)">❚❚</button>
+          <button class="icon-btn" id="btnFull" aria-label="Tela cheia" title="Tela cheia (F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
         </div>
       </div>
       <div class="progress-dots" id="dots"></div>
@@ -276,6 +278,7 @@
           <li><kbd>Espaço</kbd>, <kbd>W</kbd> ou <kbd>↑</kbd> — pular (segure para pular mais alto)</li>
           <li><kbd>E</kbd> ou <kbd>Enter</kbd> — conversar, ler placas e avançar diálogos</li>
           <li><kbd>Esc</kbd> ou <kbd>P</kbd> — pausar</li>
+          <li><kbd>F</kbd> ou o botão no canto superior direito — tela cheia</li>
           <li>No celular, use os botões na tela.</li>
         </ul>
         <p>As <b>sombras da dúvida</b> patrulham o caminho: desvie delas ou pule sobre elas para dissipá-las. Cogumelos te lançam para o alto, lampiões guardam seu progresso e espinhos e quedas custam um coração. Você tem três.</p>
@@ -1516,6 +1519,7 @@ document.addEventListener('keydown', function(e){
   if(k===' ' || k==='arrowup' || k==='w'){ if(!e.repeat) pressJump(); }
   if((k==='e' || k==='enter') && !e.repeat) interact();
   if((k==='escape' || k==='p') && !e.repeat) togglePause();
+  if(k==='f' && !e.repeat) toggleFullscreen();
 });
 document.addEventListener('keyup', function(e){
   var k = e.key.toLowerCase();
@@ -1573,6 +1577,37 @@ $('btnSound').addEventListener('click', function(){
   $('btnSound').style.opacity = soundOn ? 1 : .55;
   if(soundOn){ audio(); sfx('lamp'); }
 });
+
+/* ---------------- tela cheia ---------------- */
+var ICON_EXPAND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+var ICON_COMPRESS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+function fsElement(){ return document.fullscreenElement || document.webkitFullscreenElement || null; }
+function syncFullBtn(){
+  var on = !!fsElement();
+  $('btnFull').innerHTML = on ? ICON_COMPRESS : ICON_EXPAND;
+  $('btnFull').setAttribute('aria-label', on ? 'Sair da tela cheia' : 'Tela cheia');
+  $('btnFull').title = on ? 'Sair da tela cheia (F)' : 'Tela cheia (F)';
+}
+function toggleFullscreen(){
+  audio();
+  if(fsElement()){
+    var exit = document.exitFullscreen || document.webkitExitFullscreen;
+    if(exit) exit.call(document);
+    return;
+  }
+  var el = document.documentElement;
+  var req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if(!req){ toast('Tela cheia não é suportada neste aparelho.', 3); return; }
+  try{
+    var r = req.call(el);
+    if(r && r.catch) r.catch(function(){ toast('Não foi possível abrir a tela cheia aqui.', 3); });
+  }catch(e){ toast('Não foi possível abrir a tela cheia aqui.', 3); }
+}
+$('btnFull').addEventListener('click', toggleFullscreen);
+['fullscreenchange','webkitfullscreenchange'].forEach(function(ev){
+  document.addEventListener(ev, function(){ syncFullBtn(); setTimeout(resizeCanvas, 60); });
+});
+syncFullBtn();
 function renderChapters(){
   var html = '';
   CHAPTERS.forEach(function(c,i){
