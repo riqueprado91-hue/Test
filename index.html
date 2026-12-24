@@ -59,6 +59,23 @@
     box-shadow:0 8px 24px rgba(0,0,0,.5);backdrop-filter:blur(6px);
   }
   .fs-btn svg{width:18px;height:18px;flex:none}
+  /* aviso discreto pra virar o celular (só quando a paisagem automática não rolou) */
+  .rotate-hint{
+    position:fixed;z-index:101;left:50%;
+    bottom:calc(14px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    transform:translateX(-50%) translateY(10px);
+    display:flex;align-items:center;gap:8px;max-width:calc(100vw - 24px);
+    padding:9px 16px;border-radius:999px;white-space:nowrap;
+    font-size:13px;font-weight:800;color:#ffe9c4;
+    background:rgba(16,13,32,.82);border:1px solid rgba(255,235,200,.4);
+    box-shadow:0 8px 24px rgba(0,0,0,.45);backdrop-filter:blur(6px);
+    opacity:0;pointer-events:none;transition:opacity .35s,transform .35s;
+  }
+  .rotate-hint.on{opacity:1;transform:translateX(-50%) translateY(0)}
+  .rotate-hint svg{width:16px;height:16px;flex:none;animation:rotateHint 1.8s ease-in-out infinite}
+  @keyframes rotateHint{0%,100%{transform:rotate(0deg)}50%{transform:rotate(90deg)}}
+  @media (orientation:landscape){.rotate-hint{display:none}}
+  @media (prefers-reduced-motion:reduce){.rotate-hint svg{animation:none}}
   /* durante a partida vira só o ícone, pra não cobrir o HUD */
   body[data-state="playing"] .fs-btn,
   body[data-state="dialogue"] .fs-btn,
@@ -300,7 +317,7 @@
           <li><kbd>E</kbd> ou <kbd>Enter</kbd> — conversar, ler placas e avançar diálogos</li>
           <li><kbd>Esc</kbd> ou <kbd>P</kbd> — pausar</li>
           <li><kbd>F</kbd> ou o botão no canto superior direito — tela cheia</li>
-          <li>No celular, use os botões na tela.</li>
+          <li>No celular, a tela cheia em paisagem entra sozinha ao abrir (no primeiro toque, se o navegador exigir) e você usa os botões na tela.</li>
         </ul>
         <p>As <b>sombras da dúvida</b> patrulham o caminho: desvie delas ou pule sobre elas para dissipá-las. Cogumelos te lançam para o alto, lampiões guardam seu progresso e espinhos e quedas custam um coração. Você tem três.</p>
         <button class="btn btn-main" id="btnHowBack" style="min-width:180px">Entendi</button>
@@ -380,6 +397,9 @@
 
   <!-- TELA CHEIA: fora do HUD e das telas, sempre visível -->
   <button class="icon-btn fs-btn" id="btnFull" aria-label="Tela cheia" title="Tela cheia (F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span class="fs-label">Tela cheia</span></button>
+
+  <!-- aviso discreto: aparece no celular em pé se a paisagem automática não for suportada -->
+  <div class="rotate-hint" id="rotateHint" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg><span>Vire o celular de lado para jogar em paisagem</span></div>
 
   <div class="touch" id="touch">
     <div class="cluster">
@@ -1615,26 +1635,130 @@ function syncFullBtn(){
   $('btnFull').setAttribute('aria-label', on ? 'Sair da tela cheia' : 'Tela cheia');
   $('btnFull').title = on ? 'Sair da tela cheia (F)' : 'Tela cheia (F)';
 }
+/* --- paisagem automática no celular ---
+   Ao abrir, tenta entrar em tela cheia e travar em paisagem.
+   Os navegadores só permitem isso com um gesto do usuário, então,
+   se a tentativa da abertura for recusada, fica armado para disparar
+   sozinho no primeiro toque/clique/tecla em qualquer lugar da tela —
+   sem precisar tocar no botão de tela cheia. Se o aparelho não
+   suportar travar a orientação, tenta pelo menos a tela cheia e
+   mostra o aviso discreto para virar o celular. */
+function isMobileLike(){
+  if(window.matchMedia && window.matchMedia('(pointer:coarse)').matches) return true;
+  return 'ontouchstart' in window && Math.min(window.screen.width, window.screen.height) <= 820;
+}
+function isPortrait(){ return window.innerHeight > window.innerWidth; }
+var rotateHintWanted = false;
+function updateRotateHint(){
+  $('rotateHint').classList.toggle('on', rotateHintWanted && isMobileLike() && isPortrait());
+}
+function lockLandscape(){
+  var o = window.screen && window.screen.orientation;
+  if(!o || !o.lock) return Promise.reject(new Error('orientation lock unsupported'));
+  try{ return Promise.resolve(o.lock('landscape')); }
+  catch(e){ return Promise.reject(e); }
+}
+function unlockOrientation(){
+  var o = window.screen && window.screen.orientation;
+  if(o && o.unlock){ try{ o.unlock(); }catch(e){} }
+}
+var fsEntering = false;
+function enterFullscreenLandscape(){
+  /* resolve true se entrou em tela cheia (e travou, quando dá);
+     resolve false se o navegador recusou (ex.: sem gesto do usuário) */
+  if(fsEntering) return Promise.resolve(false);
+  var lockStep = function(){
+    if(!isMobileLike()) return true;
+    return lockLandscape().then(function(){
+      rotateHintWanted = false; updateRotateHint(); return true;
+    }, function(){
+      /* sem trava de orientação: fica a tela cheia + aviso pra virar */
+      rotateHintWanted = true; updateRotateHint(); return true;
+    });
+  };
+  if(fsElement()) return Promise.resolve(lockStep());
+  var el = document.documentElement;
+  var req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if(!req){
+    /* sem tela cheia (ex.: iPhone): ainda tenta travar; se não der, avisa */
+    return lockLandscape().then(function(){
+      rotateHintWanted = false; updateRotateHint(); return true;
+    }, function(){
+      rotateHintWanted = true; updateRotateHint(); return false;
+    });
+  }
+  fsEntering = true;
+  var p;
+  try{ p = Promise.resolve(req.call(el)); }
+  catch(e){ p = Promise.reject(e); }
+  return p.then(function(){
+    fsEntering = false;
+    return lockStep();
+  }, function(){
+    fsEntering = false;
+    rotateHintWanted = true; updateRotateHint();
+    return false;
+  });
+}
+var autoFsDone = false, autoFsTries = 0;
+function disarmAutoFullscreen(){
+  ['pointerup','touchend','click','keydown'].forEach(function(ev){
+    document.removeEventListener(ev, autoFullscreenOnGesture, true);
+  });
+}
+function autoFullscreenOnGesture(){
+  if(fsEntering) return;
+  if(autoFsDone || !isMobileLike() || fsElement()){ disarmAutoFullscreen(); return; }
+  autoFsTries++;
+  enterFullscreenLandscape().then(function(ok){
+    if(ok || autoFsTries >= 3){ autoFsDone = true; disarmAutoFullscreen(); }
+  });
+}
+function armAutoFullscreen(){
+  ['pointerup','touchend','click','keydown'].forEach(function(ev){
+    document.addEventListener(ev, autoFullscreenOnGesture, true);
+  });
+}
 function toggleFullscreen(){
   audio();
   if(fsElement()){
+    autoFsDone = true; disarmAutoFullscreen();
+    unlockOrientation();
     var exit = document.exitFullscreen || document.webkitExitFullscreen;
     if(exit) exit.call(document);
     return;
   }
-  var el = document.documentElement;
-  var req = el.requestFullscreen || el.webkitRequestFullscreen;
-  if(!req){ toast('Tela cheia não é suportada neste aparelho.', 3); return; }
-  try{
-    var r = req.call(el);
-    if(r && r.catch) r.catch(function(){ toast('Não foi possível abrir a tela cheia aqui.', 3); });
-  }catch(e){ toast('Não foi possível abrir a tela cheia aqui.', 3); }
+  enterFullscreenLandscape().then(function(ok){
+    if(ok){ autoFsDone = true; disarmAutoFullscreen(); }
+    else if(!isMobileLike()) toast('Não foi possível abrir a tela cheia aqui.', 3);
+  });
 }
 $('btnFull').addEventListener('click', toggleFullscreen);
 ['fullscreenchange','webkitfullscreenchange'].forEach(function(ev){
-  document.addEventListener(ev, function(){ syncFullBtn(); setTimeout(resizeCanvas, 60); });
+  document.addEventListener(ev, function(){
+    syncFullBtn(); setTimeout(resizeCanvas, 60);
+    if(fsElement()){
+      /* alguns navegadores só aceitam travar depois do evento */
+      if(isMobileLike()) lockLandscape().then(function(){
+        rotateHintWanted = false; updateRotateHint();
+      }, function(){ rotateHintWanted = true; updateRotateHint(); });
+    } else {
+      /* saiu da tela cheia: não força de volta no próximo toque */
+      autoFsDone = true; disarmAutoFullscreen(); unlockOrientation();
+      rotateHintWanted = true; updateRotateHint();
+    }
+  });
 });
 syncFullBtn();
+/* tentativa automática ao abrir o jogo no celular */
+if(isMobileLike()){
+  rotateHintWanted = isPortrait();
+  updateRotateHint();
+  enterFullscreenLandscape().then(function(ok){
+    if(ok && fsElement()){ autoFsDone = true; }
+    else armAutoFullscreen(); /* navegador exigiu um gesto: dispara no primeiro toque */
+  });
+}
 function renderChapters(){
   var html = '';
   CHAPTERS.forEach(function(c,i){
@@ -1656,8 +1780,8 @@ function renderChapters(){
 }
 
 /* ---------------- início ---------------- */
-window.addEventListener('resize', resizeCanvas);
-window.addEventListener('orientationchange', function(){ setTimeout(resizeCanvas, 60); });
+window.addEventListener('resize', function(){ resizeCanvas(); updateRotateHint(); });
+window.addEventListener('orientationchange', function(){ setTimeout(function(){ resizeCanvas(); updateRotateHint(); }, 60); });
 resizeCanvas();
 buildLevel(0);
 updateHUD();
